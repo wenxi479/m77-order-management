@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#211044">
+<title>M77 AI Studio | 客户订单管理</title>
+<style>
+:root{--ink:#211044;--purple:#7044c7;--blue:#3b82f6;--gold:#f5c84c;--bg:#f5f3fa;--line:#e7e1f1}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,"Microsoft YaHei",sans-serif;background:var(--bg);color:#241b35}
+header{background:linear-gradient(120deg,#211044,#49308d,#2563a8);color:#fff;padding:24px 18px}
+.wrap{max-width:1000px;margin:auto}h1{font-size:24px;margin:0 0 6px}header p{margin:0;color:#e6defa;font-size:13px}
+main{max-width:1000px;margin:20px auto;padding:0 14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat,.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 4px 18px #241b3508}
+.stat small{color:#716780}.stat strong{display:block;font-size:22px;margin-top:6px;color:var(--ink)}
+.panel h2{font-size:17px;margin:0 0 14px;color:var(--ink)}
+form{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+label{font-size:13px;color:#5f536f;display:block}input,select{width:100%;margin-top:6px;padding:11px;border:1px solid #dcd4e8;border-radius:9px;font-size:15px;background:white;color:#241b35}
+.full{grid-column:1/-1}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button{border:0;border-radius:9px;padding:11px 15px;font-weight:700;cursor:pointer;background:var(--purple);color:#fff}
+button.secondary{background:#eee9f7;color:var(--ink)}button.danger{background:#b42335}
+.toolbar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.toolbar input{max-width:280px;margin:0}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #eee9f4;font-size:13px}th{color:#776b87;background:#faf9fc}
+.pill{display:inline-block;border-radius:20px;padding:4px 8px;background:#eee9f7;color:#51348e;font-size:12px}
+.paid{background:#e5f6ec;color:#187444}.unpaid{background:#fff1d6;color:#946000}.done{background:#e8f0ff;color:#2457a6}
+.rowactions button{padding:6px 9px;font-size:12px;margin:2px}
+.note{font-size:12px;color:#796f86;line-height:1.5;margin-top:12px}
+.empty{text-align:center;color:#887e95;padding:24px}
+@media(max-width:600px){.stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:1/-1}form{grid-template-columns:1fr}.full{grid-column:auto}h1{font-size:21px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>M77 AI Studio</h1><p>客户订单管理系统 · Customer Order Manager · MYR (RM)</p></div></header>
+<main>
+<section class="stats">
+ <div class="stat"><small>订单总数</small><strong id="count">0</strong></div>
+ <div class="stat"><small>订单总金额</small><strong id="total">RM 0.00</strong></div>
+ <div class="stat"><small>已收款金额</small><strong id="received">RM 0.00</strong></div>
+</section>
+<section class="panel">
+<h2 id="formTitle">＋ 新增客户订单</h2>
+<form id="orderForm">
+<input type="hidden" id="editId">
+<label>客户姓名 *<input id="customer" required placeholder="输入客户姓名"></label>
+<label>WhatsApp 号码<input id="phone" placeholder="例如：011xxxxxxx"></label>
+<label>购买套餐<select id="package"><option>Starter - RM99</option><option>Business - RM199</option><option>Premium - RM399</option><option>Monthly - RM299</option><option>其他</option></select></label>
+<label>订单金额 (RM) *<input id="amount" type="number" min="0" step="0.01" required placeholder="例如：99"></label>
+<label>付款状态<select id="payment"><option value="未付款">未付款</option><option value="已付款">已付款</option><option value="部分付款">部分付款</option></select></label>
+<label>订单状态<select id="status"><option value="待处理">待处理</option><option value="制作中">制作中</option><option value="已完成">已完成</option><option value="已取消">已取消</option></select></label>
+<div class="full actions"><button type="submit" id="saveBtn">保存订单</button><button type="button" class="secondary" id="resetBtn">清空</button></div>
+</form>
+<p class="note">资料保存在当前设备的浏览器中。建议定期使用「导出 CSV」备份；清除浏览器资料或更换设备可能导致记录无法找回。</p>
+</section>
+<section class="panel" style="margin-top:16px">
+<div class="toolbar"><h2 style="margin:0">订单记录</h2><div class="actions" style="margin:0"><input id="search" placeholder="搜索客户 / 套餐"><button type="button" id="exportBtn">导出 CSV</button></div></div>
+<div class="tablewrap"><table><thead><tr><th>客户</th><th>WhatsApp</th><th>套餐</th><th>金额</th><th>付款</th><th>订单</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table><div class="empty" id="empty">还没有订单记录。</div></div>
+</section>
+</main>
+<script>
+const KEY='m77_order_manager_v1';
+let orders=[];
+try{orders=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){orders=[]}
+const $=id=>document.getElementById(id);
+const money=n=>'RM '+Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+function persist(){localStorage.setItem(KEY,JSON.stringify(orders));render()}
+function resetForm(){ $('orderForm').reset();$('editId').value='';$('formTitle').textContent='＋ 新增客户订单';$('saveBtn').textContent='保存订单'}
+$('orderForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const id=$('editId').value||String(Date.now());
+ const item={id,customer:$('customer').value.trim(),phone:$('phone').value.trim(),pkg:$('package').value,amount:Number($('amount').value),payment:$('payment').value,status:$('status').value};
+ const i=orders.findIndex(x=>x.id===id);if(i>=0)orders[i]=item;else orders.unshift(item);
+ persist();resetForm();
+});
+$('resetBtn').onclick=resetForm;
+function edit(id){const o=orders.find(x=>x.id===id);if(!o)return;$('editId').value=o.id;$('customer').value=o.customer;$('phone').value=o.phone;$('package').value=o.pkg;$('amount').value=o.amount;$('payment').value=o.payment;$('status').value=o.status;$('formTitle').textContent='编辑订单';$('saveBtn').textContent='更新订单';window.scrollTo({top:0,behavior:'smooth'})}
+function removeOrder(id){if(confirm('确定删除这笔订单吗？')){orders=orders.filter(x=>x.id!==id);persist()}}
+function render(){
+ $('count').textContent=orders.length;
+ $('total').textContent=money(orders.reduce((s,o)=>s+Number(o.amount||0),0));
+ $('received').textContent=money(orders.filter(o=>o.payment==='已付款').reduce((s,o)=>s+Number(o.amount||0),0));
+ const q=$('search').value.toLowerCase();
+ const filtered=orders.filter(o=>[o.customer,o.phone,o.pkg].join(' ').toLowerCase().includes(q));
+ $('rows').innerHTML=filtered.map(o=>`<tr><td>${esc(o.customer)}</td><td>${esc(o.phone||'-')}</td><td>${esc(o.pkg)}</td><td>${money(o.amount)}</td><td><span class="pill ${o.payment==='已付款'?'paid':'unpaid'}">${esc(o.payment)}</span></td><td><span class="pill ${o.status==='已完成'?'done':''}">${esc(o.status)}</span></td><td class="rowactions"><button type="button" onclick="edit('${o.id}')">编辑</button><button type="button" class="danger" onclick="removeOrder('${o.id}')">删除</button></td></tr>`).join('');
+ $('empty').style.display=filtered.length?'none':'block';
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('search').addEventListener('input',render);
+$('exportBtn').onclick=()=>{
+ const head=['客户姓名','WhatsApp','套餐','金额(RM)','付款状态','订单状态'];
+ const data=orders.map(o=>[o.customer,o.phone,o.pkg,o.amount,o.payment,o.status]);
+ const csv='\ufeff'+[head,...data].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='M77-客户订单.csv';a.click();URL.revokeObjectURL(a.href);
+};
+render();
+</script>
+</body></html>
