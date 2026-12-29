@@ -11,7 +11,7 @@
 header{background:linear-gradient(120deg,#211044,#49308d,#2563a8);color:#fff;padding:24px 18px}
 .wrap{max-width:1000px;margin:auto}h1{font-size:24px;margin:0 0 6px}header p{margin:0;color:#e6defa;font-size:13px}
 main{max-width:1000px;margin:20px auto;padding:0 14px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
 .stat,.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;box-shadow:0 4px 18px #241b3508}
 .stat small{color:#716780}.stat strong{display:block;font-size:22px;margin-top:6px;color:var(--ink)}
 .panel h2{font-size:17px;margin:0 0 14px;color:var(--ink)}
@@ -38,6 +38,7 @@ button.secondary{background:#eee9f7;color:var(--ink)}button.danger{background:#b
  <div class="stat"><small>订单总数</small><strong id="count">0</strong></div>
  <div class="stat"><small>订单总金额</small><strong id="total">RM 0.00</strong></div>
  <div class="stat"><small>已收款金额</small><strong id="received">RM 0.00</strong></div>
+ <div class="stat"><small>未收款余额</small><strong id="outstanding">RM 0.00</strong></div>
 </section>
 <section class="panel">
 <h2 id="formTitle">＋ 新增客户订单</h2>
@@ -55,7 +56,7 @@ button.secondary{background:#eee9f7;color:var(--ink)}button.danger{background:#b
 </section>
 <section class="panel" style="margin-top:16px">
 <div class="toolbar"><h2 style="margin:0">订单记录</h2><div class="actions" style="margin:0"><input id="search" placeholder="搜索客户 / 套餐"><button type="button" id="exportBtn">导出 CSV</button></div></div>
-<div class="tablewrap"><table><thead><tr><th>客户</th><th>WhatsApp</th><th>套餐</th><th>金额</th><th>付款</th><th>订单</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table><div class="empty" id="empty">还没有订单记录。</div></div>
+<div class="tablewrap"><table><thead><tr><th>客户</th><th>WhatsApp</th><th>套餐</th><th>金额</th><th>已收款</th><th>余额</th><th>付款</th><th>订单</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table><div class="empty" id="empty">还没有订单记录。</div></div>
 </section>
 </main>
 <script>
@@ -69,30 +70,47 @@ function resetForm(){ $('orderForm').reset();$('editId').value='';$('formTitle')
 $('orderForm').addEventListener('submit',e=>{
  e.preventDefault();
  const id=$('editId').value||String(Date.now());
- const item={id,customer:$('customer').value.trim(),phone:$('phone').value.trim(),pkg:$('package').value,amount:Number($('amount').value),payment:$('payment').value,status:$('status').value};
+ const old=orders.find(x=>x.id===id); const item={...(old||{}),id,customer:$('customer').value.trim(),phone:$('phone').value.trim(),pkg:$('package').value,amount:Number($('amount').value),payment:$('payment').value,status:$('status').value,payments:Array.isArray(old?.payments)?old.payments:[]};
  const i=orders.findIndex(x=>x.id===id);if(i>=0)orders[i]=item;else orders.unshift(item);
  persist();resetForm();
 });
 $('resetBtn').onclick=resetForm;
 function edit(id){const o=orders.find(x=>x.id===id);if(!o)return;$('editId').value=o.id;$('customer').value=o.customer;$('phone').value=o.phone;$('package').value=o.pkg;$('amount').value=o.amount;$('payment').value=o.payment;$('status').value=o.status;$('formTitle').textContent='编辑订单';$('saveBtn').textContent='更新订单';window.scrollTo({top:0,behavior:'smooth'})}
 function removeOrder(id){if(confirm('确定删除这笔订单吗？')){orders=orders.filter(x=>x.id!==id);persist()}}
+function paidOf(o){if(Array.isArray(o.payments))return o.payments.reduce((s,p)=>s+Number(p.amount||0),0);return o.payment==='已付款'?Number(o.amount||0):0}
+function paymentStatus(o){const p=paidOf(o),t=Number(o.amount||0);return p<=0?'未付款':p+0.00001>=t?'已付款':'部分付款'}
 function render(){
  $('count').textContent=orders.length;
  $('total').textContent=money(orders.reduce((s,o)=>s+Number(o.amount||0),0));
- $('received').textContent=money(orders.filter(o=>o.payment==='已付款').reduce((s,o)=>s+Number(o.amount||0),0));
+ $('received').textContent=money(orders.reduce((s,o)=>s+paidOf(o),0));
+ $('outstanding').textContent=money(orders.reduce((s,o)=>s+Math.max(0,Number(o.amount||0)-paidOf(o)),0));
  const q=$('search').value.toLowerCase();
  const filtered=orders.filter(o=>[o.customer,o.phone,o.pkg].join(' ').toLowerCase().includes(q));
- $('rows').innerHTML=filtered.map(o=>`<tr><td>${esc(o.customer)}</td><td>${esc(o.phone||'-')}</td><td>${esc(o.pkg)}</td><td>${money(o.amount)}</td><td><span class="pill ${o.payment==='已付款'?'paid':'unpaid'}">${esc(o.payment)}</span></td><td><span class="pill ${o.status==='已完成'?'done':''}">${esc(o.status)}</span></td><td class="rowactions"><button type="button" onclick="edit('${o.id}')">编辑</button><button type="button" class="danger" onclick="removeOrder('${o.id}')">删除</button></td></tr>`).join('');
+ $('rows').innerHTML=filtered.map(o=>{const paid=paidOf(o),bal=Math.max(0,Number(o.amount||0)-paid),ps=paymentStatus(o);return `<tr><td>${esc(o.customer)}</td><td>${esc(o.phone||'-')}</td><td>${esc(o.pkg)}</td><td>${money(o.amount)}</td><td>${money(paid)}</td><td>${money(bal)}</td><td><span class="pill ${ps==='已付款'?'paid':'unpaid'}">${ps}</span></td><td><span class="pill ${o.status==='已完成'?'done':''}">${esc(o.status)}</span></td><td class="rowactions"><button type="button" onclick="addPayment('${o.id}')">记录收款</button><button type="button" onclick="receipt('${o.id}')">打印收据</button><button type="button" onclick="edit('${o.id}')">编辑</button><button type="button" class="danger" onclick="removeOrder('${o.id}')">删除</button></td></tr>`}).join('');
  $('empty').style.display=filtered.length?'none':'block';
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('search').addEventListener('input',render);
 $('exportBtn').onclick=()=>{
- const head=['客户姓名','WhatsApp','套餐','金额(RM)','付款状态','订单状态'];
- const data=orders.map(o=>[o.customer,o.phone,o.pkg,o.amount,o.payment,o.status]);
+ const head=['客户姓名','WhatsApp','套餐','订单金额(RM)','已收款(RM)','未收款(RM)','付款状态','订单状态','收款明细'];
+ const data=orders.map(o=>[o.customer,o.phone,o.pkg,o.amount,paidOf(o),Math.max(0,Number(o.amount||0)-paidOf(o)),paymentStatus(o),o.status,(o.payments||[]).map(p=>p.date+' '+p.method+' RM'+p.amount).join(' | ')]);
  const csv='\ufeff'+[head,...data].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='M77-客户订单.csv';a.click();URL.revokeObjectURL(a.href);
 };
+function addPayment(id){
+ const o=orders.find(x=>x.id===id);if(!o)return;const balance=Math.max(0,Number(o.amount||0)-paidOf(o));
+ if(balance<=0){alert('这笔订单已全额收款。');return}
+ const raw=prompt('客户：'+o.customer+'\\n未收款余额：'+money(balance)+'\\n请输入本次实际收到的金额（RM）：');if(raw===null)return;
+ const amount=Number(raw);if(!Number.isFinite(amount)||amount<=0||amount>balance){alert('金额无效，请输入大于 0 且不超过余额的金额。');return}
+ const method=prompt('请输入付款方式（银行转账／现金／电子钱包／其他）：','银行转账');if(method===null)return;
+ o.payments=Array.isArray(o.payments)?o.payments:[];o.payments.push({date:new Date().toLocaleDateString('en-CA'),amount,method:method.trim()||'其他'});o.payment=paymentStatus(o);persist();
+}
+function receipt(id){
+ const o=orders.find(x=>x.id===id);if(!o)return;const paid=paidOf(o),balance=Math.max(0,Number(o.amount||0)-paid);
+ const rows=(o.payments||[]).map(p=>'<tr><td>'+esc(p.date)+'</td><td>'+esc(p.method)+'</td><td>'+money(p.amount)+'</td></tr>').join('');
+ const w=window.open('','_blank');if(!w){alert('浏览器阻止了收据窗口，请允许弹出窗口后重试。');return}
+ w.document.write('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>M77 收款收据</title><style>body{font-family:Arial,"Microsoft YaHei",sans-serif;padding:32px;color:#211044;max-width:720px;margin:auto}h1{margin-bottom:4px}.muted{color:#666}table{width:100%;border-collapse:collapse;margin:20px 0}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}.total{font-size:20px;font-weight:bold}@media print{.actions{display:none}}</style><h1>M77 AI Studio</h1><div class="muted">客户付款收据 / Payment Receipt</div><hr><p><b>客户姓名：</b>'+esc(o.customer)+'</p><p><b>WhatsApp：</b>'+esc(o.phone||'-')+'</p><p><b>套餐：</b>'+esc(o.pkg)+'</p><p><b>订单金额：</b>'+money(o.amount)+'</p><h3>收款记录</h3><table><thead><tr><th>日期</th><th>付款方式</th><th>金额</th></tr></thead><tbody>'+(rows||'<tr><td colspan="3">暂无收款记录</td></tr>')+'</tbody></table><p class="total">累计已收：'+money(paid)+'</p><p>尚欠余额：'+money(balance)+'</p><p class="muted">此收据记录本系统所输入的实际收款资料。</p><div class="actions"><button onclick="window.print()">打印 / 保存为 PDF</button></div></html>');w.document.close();
+}
 render();
 </script>
 </body></html>
