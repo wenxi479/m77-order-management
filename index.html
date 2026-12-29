@@ -50,9 +50,26 @@ button.secondary{background:#eee9f7;color:var(--ink)}button.danger{background:#b
 <label>订单金额 (RM) *<input id="amount" type="number" min="0" step="0.01" required placeholder="例如：99"></label>
 <label>付款状态<select id="payment"><option value="未付款">未付款</option><option value="已付款">已付款</option><option value="部分付款">部分付款</option></select></label>
 <label>订单状态<select id="status"><option value="待处理">待处理</option><option value="制作中">制作中</option><option value="已完成">已完成</option><option value="已取消">已取消</option></select></label>
+<label>客户分类<select id="customerType"><option value="新客户">新客户</option><option value="老客户">老客户</option><option value="VIP">VIP</option></select></label>
+<label>跟进状态<select id="followup"><option value="待联系">待联系</option><option value="已联系">已联系</option><option value="等待回复">等待回复</option><option value="无需跟进">无需跟进</option></select></label>
+<label class="full">客户备注 / 跟进记录<input id="notes" placeholder="例如：已发送报价，等待客户回复"></label>
+<label>项目 / 服务名称<input id="projectName" placeholder="例如：餐厅网站设计"></label>
+<label>预计交付日期<input id="dueDate" type="date"></label>
+<label>交付状态<select id="deliveryStatus"><option value="未开始">未开始</option><option value="制作中">制作中</option><option value="待客户验收">待客户验收</option><option value="已交付">已交付</option></select></label>
+<label class="full">客户验收记录<input id="acceptance" placeholder="例如：客户已确认网站内容，无需修改"></label>
 <div class="full actions"><button type="submit" id="saveBtn">保存订单</button><button type="button" class="secondary" id="resetBtn">清空</button></div>
 </form>
-<p class="note">资料保存在当前设备的浏览器中。建议定期使用「导出 CSV」备份；清除浏览器资料或更换设备可能导致记录无法找回。</p>
+<p class="note">订单及客户资料保存在当前设备的浏览器中。建议定期使用「导出 CSV」备份；清除浏览器资料或更换设备可能导致记录无法找回。</p>
+</section>
+<section class="panel" style="margin-top:16px">
+<div class="toolbar"><h2 style="margin:0">客户管理 CRM</h2><div class="actions" style="margin:0"><input id="crmSearch" placeholder="搜索客户 / 电话 / 备注"></div></div>
+<p class="note">客户资料会从订单自动整理。编辑任一客户订单即可更新客户分类、跟进状态和备注；WhatsApp 按钮可直接开启聊天。</p>
+<div class="tablewrap"><table style="min-width:650px"><thead><tr><th>客户</th><th>WhatsApp</th><th>分类</th><th>跟进状态</th><th>最近备注</th><th>订单数</th><th>操作</th></tr></thead><tbody id="crmRows"></tbody></table><div class="empty" id="crmEmpty">还没有客户资料。新增订单后会自动显示在这里。</div></div>
+</section>
+<section class="panel" style="margin-top:16px">
+<div class="toolbar"><h2 style="margin:0">项目交付管理</h2><div class="actions" style="margin:0"><input id="deliverySearch" placeholder="搜索项目 / 客户"></div></div>
+<p class="note">项目交付资料与订单关联。可在订单表单中编辑项目名称、预计交付日期、交付状态及客户验收记录。</p>
+<div class="tablewrap"><table style="min-width:760px"><thead><tr><th>客户</th><th>项目 / 服务</th><th>预计交付</th><th>交付状态</th><th>验收记录</th><th>操作</th></tr></thead><tbody id="deliveryRows"></tbody></table><div class="empty" id="deliveryEmpty">还没有项目交付记录。编辑订单并填写项目资料后，这里会自动显示。</div></div>
 </section>
 <section class="panel" style="margin-top:16px">
 <div class="toolbar"><h2 style="margin:0">订单记录</h2><div class="actions" style="margin:0"><input id="search" placeholder="搜索客户 / 套餐"><button type="button" id="exportBtn">导出 CSV</button></div></div>
@@ -66,16 +83,16 @@ try{orders=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){orders=[]}
 const $=id=>document.getElementById(id);
 const money=n=>'RM '+Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 function persist(){localStorage.setItem(KEY,JSON.stringify(orders));render()}
-function resetForm(){ $('orderForm').reset();$('editId').value='';$('formTitle').textContent='＋ 新增客户订单';$('saveBtn').textContent='保存订单'}
+function resetForm(){ $('orderForm').reset();$('editId').value='';$('customerType').value='新客户';$('followup').value='待联系';$('deliveryStatus').value='未开始';$('formTitle').textContent='＋ 新增客户订单';$('saveBtn').textContent='保存订单'}
 $('orderForm').addEventListener('submit',e=>{
  e.preventDefault();
  const id=$('editId').value||String(Date.now());
- const old=orders.find(x=>x.id===id); const item={...(old||{}),id,customer:$('customer').value.trim(),phone:$('phone').value.trim(),pkg:$('package').value,amount:Number($('amount').value),payment:$('payment').value,status:$('status').value,payments:Array.isArray(old?.payments)?old.payments:[]};
+ const old=orders.find(x=>x.id===id); const item={...(old||{}),id,customer:$('customer').value.trim(),phone:$('phone').value.trim(),pkg:$('package').value,amount:Number($('amount').value),payment:$('payment').value,status:$('status').value,customerType:$('customerType').value,followup:$('followup').value,notes:$('notes').value.trim(),projectName:$('projectName').value.trim(),dueDate:$('dueDate').value,deliveryStatus:$('deliveryStatus').value,acceptance:$('acceptance').value.trim(),payments:Array.isArray(old?.payments)?old.payments:[]};
  const i=orders.findIndex(x=>x.id===id);if(i>=0)orders[i]=item;else orders.unshift(item);
  persist();resetForm();
 });
 $('resetBtn').onclick=resetForm;
-function edit(id){const o=orders.find(x=>x.id===id);if(!o)return;$('editId').value=o.id;$('customer').value=o.customer;$('phone').value=o.phone;$('package').value=o.pkg;$('amount').value=o.amount;$('payment').value=o.payment;$('status').value=o.status;$('formTitle').textContent='编辑订单';$('saveBtn').textContent='更新订单';window.scrollTo({top:0,behavior:'smooth'})}
+function edit(id){const o=orders.find(x=>x.id===id);if(!o)return;$('editId').value=o.id;$('customer').value=o.customer;$('phone').value=o.phone;$('package').value=o.pkg;$('amount').value=o.amount;$('payment').value=o.payment;$('status').value=o.status;$('customerType').value=o.customerType||'新客户';$('followup').value=o.followup||'待联系';$('notes').value=o.notes||'';$('projectName').value=o.projectName||'';$('dueDate').value=o.dueDate||'';$('deliveryStatus').value=o.deliveryStatus||'未开始';$('acceptance').value=o.acceptance||'';$('formTitle').textContent='编辑订单';$('saveBtn').textContent='更新订单';window.scrollTo({top:0,behavior:'smooth'})}
 function removeOrder(id){if(confirm('确定删除这笔订单吗？')){orders=orders.filter(x=>x.id!==id);persist()}}
 function paidOf(o){if(Array.isArray(o.payments))return o.payments.reduce((s,p)=>s+Number(p.amount||0),0);return o.payment==='已付款'?Number(o.amount||0):0}
 function paymentStatus(o){const p=paidOf(o),t=Number(o.amount||0);return p<=0?'未付款':p+0.00001>=t?'已付款':'部分付款'}
@@ -85,15 +102,55 @@ function render(){
  $('received').textContent=money(orders.reduce((s,o)=>s+paidOf(o),0));
  $('outstanding').textContent=money(orders.reduce((s,o)=>s+Math.max(0,Number(o.amount||0)-paidOf(o)),0));
  const q=$('search').value.toLowerCase();
- const filtered=orders.filter(o=>[o.customer,o.phone,o.pkg].join(' ').toLowerCase().includes(q));
+ const filtered=orders.filter(o=>[o.customer,o.phone,o.pkg,o.notes,o.customerType,o.followup].join(' ').toLowerCase().includes(q));
  $('rows').innerHTML=filtered.map(o=>{const paid=paidOf(o),bal=Math.max(0,Number(o.amount||0)-paid),ps=paymentStatus(o);return `<tr><td>${esc(o.customer)}</td><td>${esc(o.phone||'-')}</td><td>${esc(o.pkg)}</td><td>${money(o.amount)}</td><td>${money(paid)}</td><td>${money(bal)}</td><td><span class="pill ${ps==='已付款'?'paid':'unpaid'}">${ps}</span></td><td><span class="pill ${o.status==='已完成'?'done':''}">${esc(o.status)}</span></td><td class="rowactions"><button type="button" onclick="addPayment('${o.id}')">记录收款</button><button type="button" onclick="receipt('${o.id}')">打印收据</button><button type="button" onclick="edit('${o.id}')">编辑</button><button type="button" class="danger" onclick="removeOrder('${o.id}')">删除</button></td></tr>`}).join('');
  $('empty').style.display=filtered.length?'none':'block';
+ renderCRM();
+ renderDelivery();
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('search').addEventListener('input',render);
+$('crmSearch').addEventListener('input',renderCRM);
+$('deliverySearch').addEventListener('input',renderDelivery);
+function renderDelivery(){
+ const q=($('deliverySearch').value||'').toLowerCase();
+ const items=orders.filter(o=>o.projectName||o.dueDate||o.deliveryStatus||o.acceptance)
+   .filter(o=>[o.customer,o.projectName,o.dueDate,o.deliveryStatus,o.acceptance].join(' ').toLowerCase().includes(q));
+ $('deliveryRows').innerHTML=items.map(o=>{
+   const status=o.deliveryStatus||'未开始';
+   const due=o.dueDate||'-';
+   return `<tr><td>${esc(o.customer)}</td><td>${esc(o.projectName||o.pkg||'-')}</td><td>${esc(due)}</td><td><span class="pill ${status==='已交付'?'paid':status==='待客户验收'?'done':'unpaid'}">${esc(status)}</span></td><td>${esc(o.acceptance||'-')}</td><td class="rowactions"><button type="button" onclick="edit('${esc(o.id)}')">编辑交付</button></td></tr>`;
+ }).join('');
+ $('deliveryEmpty').style.display=items.length?'none':'block';
+}
+function waLink(phone){
+ const digits=String(phone||'').replace(/\\D/g,'');
+ if(!digits)return '';
+ // Malaysia local mobile numbers beginning with 0 are converted to country code 60.
+ const intl=digits.startsWith('0')?'60'+digits.slice(1):digits;
+ return 'https://wa.me/'+intl;
+}
+function renderCRM(){
+ const q=($('crmSearch').value||'').toLowerCase();
+ const groups=new Map();
+ orders.forEach(o=>{
+   const key=(o.phone||o.customer||'').toLowerCase();
+   if(!groups.has(key))groups.set(key,{...o,count:0});
+   const g=groups.get(key);g.count++;
+   // Keep the latest order's CRM fields and customer details.
+   if(String(o.id)>String(g.id))Object.assign(g,o);
+ });
+ const customers=[...groups.values()].filter(c=>[c.customer,c.phone,c.customerType,c.followup,c.notes].join(' ').toLowerCase().includes(q));
+ $('crmRows').innerHTML=customers.map(c=>{
+   const link=waLink(c.phone);
+   const wa=link?'<a href="'+link+'" target="_blank" rel="noopener" style="color:#2457a6;font-weight:700">打开 WhatsApp</a>':'-';
+   return `<tr><td>${esc(c.customer)}</td><td>${esc(c.phone||'-')}</td><td><span class="pill ${c.customerType==='VIP'?'done':''}">${esc(c.customerType||'新客户')}</span></td><td>${esc(c.followup||'待联系')}</td><td>${esc(c.notes||'-')}</td><td>${c.count}</td><td class="rowactions"><button type="button" onclick="edit('${esc(c.id)}')">编辑资料</button>${link?` <a href="${link}" target="_blank" rel="noopener" style="font-size:12px">联系</a>`:''}</td></tr>`;
+ }).join('');
+ $('crmEmpty').style.display=customers.length?'none':'block';
+}
 $('exportBtn').onclick=()=>{
- const head=['客户姓名','WhatsApp','套餐','订单金额(RM)','已收款(RM)','未收款(RM)','付款状态','订单状态','收款明细'];
- const data=orders.map(o=>[o.customer,o.phone,o.pkg,o.amount,paidOf(o),Math.max(0,Number(o.amount||0)-paidOf(o)),paymentStatus(o),o.status,(o.payments||[]).map(p=>p.date+' '+p.method+' RM'+p.amount).join(' | ')]);
+ const head=['客户姓名','WhatsApp','套餐','订单金额(RM)','已收款(RM)','未收款(RM)','付款状态','订单状态','客户分类','跟进状态','客户备注','项目名称','预计交付日期','交付状态','客户验收记录','收款明细'];
+ const data=orders.map(o=>[o.customer,o.phone,o.pkg,o.amount,paidOf(o),Math.max(0,Number(o.amount||0)-paidOf(o)),paymentStatus(o),o.status,o.customerType||'新客户',o.followup||'待联系',o.notes||'',o.projectName||'',o.dueDate||'',o.deliveryStatus||'未开始',o.acceptance||'',(o.payments||[]).map(p=>p.date+' '+p.method+' RM'+p.amount).join(' | ')]);
  const csv='\ufeff'+[head,...data].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));a.download='M77-客户订单.csv';a.click();URL.revokeObjectURL(a.href);
 };
